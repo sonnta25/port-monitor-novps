@@ -2,8 +2,20 @@ import os, json, socket, hashlib, urllib.request, urllib.parse
 
 token = os.environ["TG_TOKEN"]
 chat_id = os.environ["TG_CHAT_ID"]
-targets = os.environ["TARGETS"].split()
 STATE_FILE = "state.json"
+
+# Đọc danh sách: "Tên | IP:port" mỗi dòng
+targets = []
+for line in os.environ["TARGETS"].splitlines():
+    line = line.strip()
+    if not line:
+        continue
+    if "|" in line:
+        name, addr = [x.strip() for x in line.split("|", 1)]
+    else:
+        name, addr = line, line
+    host, port = addr.rsplit(":", 1)
+    targets.append((name, host, int(port), addr))
 
 def send(msg):
     data = urllib.parse.urlencode({"chat_id": chat_id, "text": msg}).encode()
@@ -25,17 +37,16 @@ except Exception:
     state = {}
 
 new_state = {}
-for t in targets:
-    host, port = t.rsplit(":", 1)
-    key = hashlib.sha256(t.encode()).hexdigest()[:16]  # không lưu IP thật
+for name, host, port, addr in targets:
+    key = hashlib.sha256(addr.encode()).hexdigest()[:16]
     was_down = state.get(key, False)
-    err = check(host, int(port))
+    err = check(host, port)
     is_down = err is not None
 
     if is_down and not was_down:
-        send(f"❌ {host}:{port} MẤT KẾT NỐI\nLỗi: {err}")
+        send(f"❌ {name} MẤT KẾT NỐI\n({addr})\nLỗi: {err}")
     elif not is_down and was_down:
-        send(f"✅ {host}:{port} đã thông lại")
+        send(f"✅ {name} đã thông lại\n({addr})")
 
     new_state[key] = is_down
 
